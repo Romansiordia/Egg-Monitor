@@ -516,7 +516,7 @@ export default function App() {
                             <div className="space-y-16">
                                 {shedDataSummary.map((item, index) => (
                                     <div key={`shed-report-${index}`} className="group">
-                                        <div className="flex items-center gap-4 mb-8"><div className="w-12 h-12 flex items-center justify-center bg-slate-900 text-white rounded-2xl font-black text-xl shadow-lg group-hover:bg-blue-600 transition-colors">{item.shed}</div><div><h3 className="text-2xl font-bold text-slate-900">Análisis Caseta {item.shed}</h3><p className="text-sm text-slate-500 font-medium">Evaluación individual de parámetros de calidad</p></div><div className="ml-auto h-[1px] flex-grow bg-slate-100 max-w-[400px]"></div></div>
+                                        <div className="flex items-center gap-4 mb-8"><div><h3 className="text-2xl font-bold text-slate-900">Análisis Caseta {item.shed}</h3><p className="text-sm text-slate-500 font-medium">Evaluación individual de parámetros de calidad</p></div><div className="ml-auto h-[1px] flex-grow bg-slate-100 max-w-[400px]"></div></div>
                                         <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-6 mb-8">{Object.keys(METRIC_CONFIG).map(key => (<GaugeChart key={`shed-${item.shed}-${key}`} metricKey={key} value={item[key].mean} standards={QUALITY_STANDARDS} metricConfig={METRIC_CONFIG} />))}</div>
                                         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
                                             <table className="w-full text-sm text-left">
