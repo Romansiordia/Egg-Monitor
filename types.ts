@@ -68,7 +68,7 @@ export interface FilterState {
   recordCount: number;
 }
 
-export type TabType = 'dashboard' | 'histograms' | 'monthly-averages' | 'summary' | 'chat' | 'report' | 'datasource';
+export type TabType = 'dashboard' | 'histograms' | 'monthly-averages' | 'summary' | 'report' | 'datasource';
 
 export interface QualityStandard {
   min: number;

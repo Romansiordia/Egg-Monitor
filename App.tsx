@@ -1,7 +1,7 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { 
-  Activity, BarChart2, TrendingUp, MessageSquare, Loader, Egg, PieChart, ClipboardList, LogOut, FileSpreadsheet, FileText, Download, LayoutDashboard, Link2, AlertTriangle, Database, UserCircle, Settings, UploadCloud, Monitor,
+  Activity, BarChart2, TrendingUp, Loader, Egg, PieChart, ClipboardList, LogOut, FileSpreadsheet, FileText, Download, LayoutDashboard, Link2, AlertTriangle, Database, UserCircle, Settings, UploadCloud, Monitor,
   // Added missing icons to resolve errors on lines 352, 362, and 377
   CheckCircle, FileUp
 } from 'lucide-react';
@@ -11,11 +11,9 @@ import html2canvas from 'html2canvas';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, BarChart, Bar, Cell } from 'recharts';
 
 import { calculateAllStats, calculateMonthlyAverages } from './utils/dataUtils';
-import { sendMessageToGemini } from './services/geminiService';
-import { EggData, ChartConfig, TabType, ChatMessageData, QualityStandardsConfig, MetricConfig, UserProfile, DataSourceType } from './types';
+import { EggData, ChartConfig, TabType, QualityStandardsConfig, MetricConfig, UserProfile, DataSourceType } from './types';
 import { ChartModal, MetricCard, SidebarItem, EggMonitorLogo, SidebarLogout, FileUploader } from './components/UI';
 import { DashboardChart, GaugeChart } from './components/Charts';
-import { ChatBox } from './components/ChatInterface';
 import { LoginScreen } from './components/LoginScreen';
 
 const METRIC_CONFIG: MetricConfig = {
@@ -68,8 +66,6 @@ export default function App() {
     // UI State
     const [activeTab, setActiveTab] = useState<TabType>('dashboard'); 
     const [zoomedChart, setZoomedChart] = useState<ChartConfig | null>(null);
-    const [chatHistory, setChatHistory] = useState<ChatMessageData[]>([]);
-    const [isThinking, setIsThinking] = useState(false);
     const [isExporting, setIsExporting] = useState(false);
 
     // Get displayed data based on source
@@ -421,17 +417,6 @@ export default function App() {
             return stats;
         });
     }, [filteredData]);
-
-    const handleChatSubmit = async (query: string, dataContext: string) => {
-        setIsThinking(true);
-        setChatHistory(prev => [...prev, { role: 'user', text: query, sources: [] }]);
-        try {
-            const result = await sendMessageToGemini(query, dataContext);
-            setChatHistory(prev => [...prev, { role: 'model', text: result.text, sources: result.sources }]);
-        } catch (error) {
-            setChatHistory(prev => [...prev, { role: 'model', text: "Error de comunicación con el experto.", sources: [] }]);
-        } finally { setIsThinking(false); }
-    };
     
     if (authChecking) return <div className="min-h-screen flex items-center justify-center bg-slate-50"><Loader className="animate-spin text-blue-600" /></div>;
     if (!isAuthenticated) return <LoginScreen onLogin={handleLoginSubmit} hasUrl={!!googleSheetUrl} onSetUrl={handleUrlSave} />;
@@ -572,7 +557,6 @@ export default function App() {
                 )}
                 {activeTab === 'monthly-averages' && ( <div className="space-y-8"><header><h2 className="text-3xl font-bold text-slate-800 tracking-tight">Promedios Mensuales</h2></header><div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">{Object.keys(METRIC_CONFIG).map(key => (<DashboardChart key={`monthly-${key}`} title={`Mensual: ${METRIC_CONFIG[key].name}`} data={monthlyData} dataKey={key} color={METRIC_CONFIG[key].color} chartId={`monthly-chart-${key}`} onDownload={() => {}} scriptsReady={true} onZoom={() => setZoomedChart({ title: `Promedio Mensual: ${METRIC_CONFIG[key].name}`, data: monthlyData, dataKey: key, color: METRIC_CONFIG[key].color, type: 'line' })} metricConfig={METRIC_CONFIG} />))}</div></div> )}
                 {activeTab === 'summary' && ( <div className="space-y-8"><header><h2 className="text-3xl font-bold text-slate-800 tracking-tight">Resumen Estadístico</h2></header><div className="grid grid-cols-1 lg:grid-cols-2 gap-8">{Object.keys(METRIC_CONFIG).map(key => { const stats = calculateAllStats(filteredData, key); return ( <div key={`summary-table-${key}`} className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200"><div className="flex items-center gap-3 mb-6"><div className="p-2 rounded-lg" style={{ backgroundColor: `${METRIC_CONFIG[key].color}20` }}>{React.createElement(METRIC_CONFIG[key].icon, { size: 24, style: { color: METRIC_CONFIG[key].color } })}</div><h3 className="text-xl font-bold text-slate-800">{METRIC_CONFIG[key].name}</h3></div><table className="w-full text-sm text-left border rounded-xl overflow-hidden"><thead><tr className="bg-slate-50 border-b"><th className="px-4 py-3 font-semibold text-slate-500">Estadístico</th><th className="px-4 py-3 font-semibold text-slate-500 text-right">Valor ({METRIC_CONFIG[key].unit})</th></tr></thead><tbody className="divide-y"><tr><td className="px-4 py-3 text-slate-700">Promedio (Media)</td><td className="px-4 py-3 font-bold text-blue-600 text-right">{stats.mean.toFixed(2)}</td></tr><tr><td className="px-4 py-3 text-slate-700">Máximo</td><td className="px-4 py-3 font-bold text-slate-800 text-right">{stats.max.toFixed(2)}</td></tr><tr><td className="px-4 py-3 text-slate-700">Mínimo</td><td className="px-4 py-3 font-bold text-slate-800 text-right">{stats.min.toFixed(2)}</td></tr><tr><td className="px-4 py-3 text-slate-700">Desv. Estándar</td><td className="px-4 py-3 font-bold text-slate-400 text-right">{stats.std.toFixed(2)}</td></tr></tbody></table></div> ); })}</div></div> )}
-                {activeTab === 'chat' && ( <ChatBox chatHistory={chatHistory} onSubmit={handleChatSubmit} isThinking={isThinking} filters={{ recordCount: filteredData.length, selectedFarm, selectedShed, selectedAge, selectedBreed, selectedClient, selectedMetaqualix, startDate, endDate }} averages={globalAverages} metricConfig={METRIC_CONFIG} /> )}
             </main>
         );
     };
@@ -587,7 +571,6 @@ export default function App() {
                     <SidebarItem icon={TrendingUp} label="Promedios Mensuales" active={activeTab === 'monthly-averages'} onClick={() => setActiveTab('monthly-averages')} />
                     <SidebarItem icon={FileText} label="Resumen de Datos" active={activeTab === 'summary'} onClick={() => setActiveTab('summary')} />
                     <SidebarItem icon={ClipboardList} label="Reporte de Calidad" active={activeTab === 'report'} onClick={() => setActiveTab('report')} />
-                    <SidebarItem icon={MessageSquare} label="Consultas IA" active={activeTab === 'chat'} onClick={() => setActiveTab('chat')} />
                     {userProfile?.role === 'admin' && (<div className="pt-4 mt-4 border-t border-slate-100"><SidebarItem icon={Database} label="Fuente de Datos" active={activeTab === 'datasource'} onClick={() => setActiveTab('datasource')} /></div>)}
                 </nav>
                 <div className="pt-6 border-t border-slate-100"><SidebarLogout onClick={handleLogout} /></div>
