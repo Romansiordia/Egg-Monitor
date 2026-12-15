@@ -154,7 +154,7 @@ export const GaugeChart: React.FC<GaugeChartProps> = ({ metricKey, value, standa
         <div className="flex flex-col items-center p-4 border border-slate-200 rounded-xl bg-slate-50/50">
             <h4 className="text-sm font-bold text-slate-700 mb-2">{name}</h4>
             <div className="w-full max-w-[200px]">
-                <svg viewBox="0 0 100 65" className="w-full">
+                <svg viewBox="0 0 100 62" className="w-full">
                     {/* Arcs */}
                     <path d={describeArc(50, 50, 40, 0, poorAngle)} fill="none" stroke="#ef4444" strokeWidth="12" />
                     <path d={describeArc(50, 50, 40, poorAngle, acceptableAngle)} fill="none" stroke="#eab308" strokeWidth="12" />
@@ -162,21 +162,19 @@ export const GaugeChart: React.FC<GaugeChartProps> = ({ metricKey, value, standa
                     
                     {/* Needle - Corrected rotation to start at 9 o'clock (angle-90) */}
                     <g transform={`rotate(${angle - 90}, 50, 50)`}>
-                        <path d="M 50 50 L 50 12" stroke="#1e293b" strokeWidth="2" strokeLinecap="round" />
-                        <circle cx="50" cy="50" r="4" fill="#1e293b" />
+                        <path d="M 50 50 L 50 12" stroke="#1e293b" strokeWidth="2.5" strokeLinecap="round" />
+                        <circle cx="50" cy="50" r="4.5" fill="#1e293b" />
                     </g>
-                    
-                    {/* Text */}
-                    <text x="50" y="40" textAnchor="middle" className="text-xl font-bold fill-slate-800">
-                        {value.toFixed(2)}
-                    </text>
-                    <text x="50" y="52" textAnchor="middle" className="text-xs font-medium fill-slate-500">{unit}</text>
                     
                     <text x="10" y="60" textAnchor="start" className="text-[8px] font-medium fill-slate-400">{min}</text>
                     <text x="90" y="60" textAnchor="end" className="text-[8px] font-medium fill-slate-400">{max}</text>
                 </svg>
             </div>
-            <div className="mt-2 text-center">
+            <div className="mt-1.5 text-center tabular-nums leading-tight">
+                <span className="text-xl font-extrabold text-slate-900 tracking-tight">{value.toFixed(2)}</span>
+                <span className="text-xs font-semibold text-slate-500 ml-1">{unit}</span>
+            </div>
+            <div className="mt-1 text-center">
                 <span className="text-xs text-slate-500">Diagnóstico:</span>
                 <span className="font-bold text-sm ml-1.5" style={{ color: statusColor }}>{valueStatus}</span>
             </div>

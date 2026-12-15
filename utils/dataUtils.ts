@@ -236,6 +236,7 @@ export const calculateDetailedMetricSummary = (
             distribution: { optimalPct: 0, acceptablePct: 0, poorPct: 0 },
             periodComparison: {
                 hasComparison: false,
+                comparisonMode: 'none' as const,
                 firstMean: null,
                 secondMean: null,
                 delta: null,
@@ -290,6 +291,7 @@ export const calculateDetailedMetricSummary = (
     // Period comparison: split chronologically by midpoint date (or sample index if dates are identical)
     let firstHalf: number[] = [];
     let secondHalf: number[] = [];
+    let rawMode: 'date_range' | 'sample_group' | 'none' = 'none';
 
     if (count >= 4) {
         const minDate = validRecords[0].dateMs;
@@ -298,15 +300,20 @@ export const calculateDetailedMetricSummary = (
             const midDate = minDate + (maxDate - minDate) / 2;
             firstHalf = validRecords.filter(r => r.dateMs <= midDate).map(r => r.val);
             secondHalf = validRecords.filter(r => r.dateMs > midDate).map(r => r.val);
+            if (firstHalf.length > 0 && secondHalf.length > 0) {
+                rawMode = 'date_range';
+            }
         }
         if (firstHalf.length === 0 || secondHalf.length === 0) {
             const midIdx = Math.floor(count / 2);
             firstHalf = values.slice(0, midIdx);
             secondHalf = values.slice(midIdx);
+            rawMode = 'sample_group';
         }
     }
 
     const hasComparison = firstHalf.length >= 2 && secondHalf.length >= 2;
+    const comparisonMode: 'date_range' | 'sample_group' | 'none' = hasComparison ? rawMode : 'none';
     const firstMean = hasComparison ? firstHalf.reduce((a, b) => a + b, 0) / firstHalf.length : null;
     const secondMean = hasComparison ? secondHalf.reduce((a, b) => a + b, 0) / secondHalf.length : null;
     const delta = firstMean !== null && secondMean !== null ? secondMean - firstMean : null;
@@ -339,6 +346,7 @@ export const calculateDetailedMetricSummary = (
         distribution,
         periodComparison: {
             hasComparison,
+            comparisonMode,
             firstMean,
             secondMean,
             delta,

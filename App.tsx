@@ -16,6 +16,7 @@ import { ChartModal, MetricCard, SidebarItem, EggMonitorLogo, SidebarLogout, Fil
 import { DashboardChart, GaugeChart } from './components/Charts';
 import { CorrelationAnalysis } from './components/CorrelationAnalysis';
 import { DataSummaryView } from './components/DataSummaryView';
+import { ReportShedInterpretation } from './components/ReportInterpretation';
 import { LoginScreen } from './components/LoginScreen';
 
 const METRIC_CONFIG: MetricConfig = {
@@ -351,22 +352,109 @@ export default function App() {
         const originalStyleWidth = reportElement.style.width;
         try {
             reportElement.style.width = '1200px';
-            const canvas = await html2canvas(reportElement, { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false, windowWidth: 1200 });
-            reportElement.style.width = originalStyleWidth;
-            const imgData = canvas.toDataURL('image/jpeg', 0.8);
+            window.dispatchEvent(new Event('resize'));
+            await new Promise((resolve) => setTimeout(resolve, 180));
+
             const pdf = new jsPDF('p', 'mm', 'a4');
-            const pdfWidth = 210, pdfHeight = 297, margin = 10, contentWidth = pdfWidth - (2 * margin), contentHeight = pdfHeight - (2 * margin);
-            const imgHeight = (canvas.height * contentWidth) / canvas.width;
-            let heightLeft = imgHeight, position = margin;
-            pdf.addImage(imgData, 'JPEG', margin, position, contentWidth, imgHeight);
-            heightLeft -= contentHeight;
-            while (heightLeft > 0) { position -= contentHeight; pdf.addPage(); pdf.addImage(imgData, 'JPEG', margin, position, contentWidth, imgHeight); heightLeft -= contentHeight; }
+            const pdfWidth = 210;
+            const pdfHeight = 297;
+            const margin = 10;
+            const contentWidth = pdfWidth - 2 * margin;
+            const contentHeight = pdfHeight - 2 * margin;
+
+            const captureElement = async (el: HTMLElement) => {
+                const canvas = await html2canvas(el, {
+                    scale: 2,
+                    useCORS: true,
+                    backgroundColor: '#ffffff',
+                    logging: false,
+                    windowWidth: 1200,
+                });
+                const imgData = canvas.toDataURL('image/jpeg', 0.88);
+                const imgHeight = (canvas.height * contentWidth) / canvas.width;
+                return { imgData, imgHeight, imgWidth: contentWidth };
+            };
+
+            const headerEl = document.getElementById('report-header');
+            const shedEls = Array.from(reportElement.querySelectorAll('[data-pdf-shed="true"]')) as HTMLElement[];
+            const comparativeEl = document.getElementById('report-comparative');
+            const footerEl = document.getElementById('report-footer');
+
+            let currentY = margin;
+            let hasUsedFirstPage = false;
+
+            if (headerEl) {
+                const headerShot = await captureElement(headerEl);
+                pdf.addImage(headerShot.imgData, 'JPEG', margin, currentY, headerShot.imgWidth, headerShot.imgHeight);
+                currentY += headerShot.imgHeight + 6;
+                hasUsedFirstPage = true;
+            }
+
+            for (let i = 0; i < shedEls.length; i++) {
+                const shedShot = await captureElement(shedEls[i]);
+
+                if (i > 0) {
+                    pdf.addPage();
+                    currentY = margin;
+                } else if (hasUsedFirstPage && currentY + shedShot.imgHeight > margin + contentHeight) {
+                    pdf.addPage();
+                    currentY = margin;
+                }
+
+                // Ensure a single shed always fits cleanly on one page without clipping
+                let drawWidth = shedShot.imgWidth;
+                let drawHeight = shedShot.imgHeight;
+                const availableHeight = margin + contentHeight - currentY;
+
+                if (drawHeight > availableHeight) {
+                    const scaleFactor = availableHeight / drawHeight;
+                    drawHeight = availableHeight;
+                    drawWidth = shedShot.imgWidth * scaleFactor;
+                }
+
+                const drawX = margin + (contentWidth - drawWidth) / 2;
+                pdf.addImage(shedShot.imgData, 'JPEG', drawX, currentY, drawWidth, drawHeight);
+                currentY += drawHeight + 6;
+                hasUsedFirstPage = true;
+            }
+
+            if (comparativeEl) {
+                if (hasUsedFirstPage) {
+                    pdf.addPage();
+                    currentY = margin;
+                }
+                const compShot = await captureElement(comparativeEl);
+                let drawWidth = compShot.imgWidth;
+                let drawHeight = compShot.imgHeight;
+                if (drawHeight > contentHeight) {
+                    const scaleFactor = contentHeight / drawHeight;
+                    drawHeight = contentHeight;
+                    drawWidth = compShot.imgWidth * scaleFactor;
+                }
+                const drawX = margin + (contentWidth - drawWidth) / 2;
+                pdf.addImage(compShot.imgData, 'JPEG', drawX, currentY, drawWidth, drawHeight);
+                currentY += drawHeight + 6;
+                hasUsedFirstPage = true;
+            }
+
+            if (footerEl) {
+                const footerShot = await captureElement(footerEl);
+                if (hasUsedFirstPage && currentY + footerShot.imgHeight > margin + contentHeight) {
+                    pdf.addPage();
+                    currentY = margin;
+                }
+                pdf.addImage(footerShot.imgData, 'JPEG', margin, currentY, footerShot.imgWidth, footerShot.imgHeight);
+            }
+
             pdf.save(`Reporte_Calidad_Huevo_${new Date().toISOString().split('T')[0]}.pdf`);
         } catch (error) {
             console.error("Error al generar PDF:", error);
-            if (reportElement) reportElement.style.width = originalStyleWidth;
             alert("Error al generar el PDF.");
-        } finally { setIsExporting(false); }
+        } finally {
+            reportElement.style.width = originalStyleWidth;
+            window.dispatchEvent(new Event('resize'));
+            setIsExporting(false);
+        }
     };
 
     const getFilteredDataForOptions = (excludeFilter: string | null) => {
@@ -414,7 +502,7 @@ export default function App() {
         const sheds = Array.from(new Set(filteredData.map(d => d.shed))).filter(Boolean);
         return sheds.map(shed => {
             const currentShedData = filteredData.filter(d => d.shed === shed);
-            const stats: any = { shed };
+            const stats: any = { shed, raw: currentShedData };
             Object.keys(METRIC_CONFIG).forEach(key => { stats[key] = calculateAllStats(currentShedData, key); });
             return stats;
         });
@@ -538,18 +626,16 @@ export default function App() {
                             <button onClick={handleDownloadPDF} disabled={isExporting} className="flex items-center gap-2 bg-blue-700 hover:bg-blue-800 text-white px-6 py-3 rounded-xl text-sm font-bold shadow-xl transition-all disabled:opacity-50">{isExporting ? <Loader className="animate-spin" size={18} /> : <Download size={18} />}{isExporting ? 'Generando Archivo...' : 'Exportar Reporte Completo'}</button>
                         </header>
                         <div className="bg-white p-10 rounded-3xl shadow-2xl border border-slate-100" id="report-container">
-                             <div className="flex justify-between items-start border-b border-slate-200 pb-10 mb-8">
-                                <div className="flex items-center gap-6"><div className="p-4 bg-slate-50 rounded-2xl shadow-inner"><EggMonitorLogo size={60} /></div><div><h1 className="text-4xl font-extrabold text-slate-900">Reporte de Calidad de Huevo</h1><div className="flex items-center gap-4 mt-2"><p className="text-slate-500 font-medium">Emisión: {new Date().toLocaleDateString()}</p><span className="w-1.5 h-1.5 rounded-full bg-slate-300"></span><p className="text-blue-600 font-bold uppercase tracking-wider text-xs">Análisis de Producción</p></div></div></div>
-                                <div className="text-right space-y-1"><p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">Parámetros de Filtrado</p><p className="text-lg font-bold text-slate-800">{selectedFarm}</p><p className="text-sm font-medium text-slate-500">{userProfile?.role === 'cliente' ? userProfile.assignedClient : selectedClient} {selectedMetaqualix !== 'Todos' && ` • MQX: ${selectedMetaqualix}`}</p><div className="inline-block mt-3 px-3 py-1 bg-green-50 text-green-700 text-xs font-bold rounded-lg border border-green-100">{filteredData.length} Muestras Verificadas</div></div>
+                            <div id="report-header">
+                                <div className="flex justify-between items-start border-b border-slate-200 pb-10 mb-8">
+                                    <div className="flex items-center gap-6"><div className="p-4 bg-slate-50 rounded-2xl shadow-inner"><EggMonitorLogo size={60} /></div><div><h1 className="text-4xl font-extrabold text-slate-900">Reporte de Calidad de Huevo</h1><div className="flex items-center gap-4 mt-2"><p className="text-slate-500 font-medium">Emisión: {new Date().toLocaleDateString()}</p><span className="w-1.5 h-1.5 rounded-full bg-slate-300"></span><p className="text-blue-600 font-bold uppercase tracking-wider text-xs">Análisis de Producción</p></div></div></div>
+                                    <div className="text-right space-y-1"><p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">Parámetros de Filtrado</p><p className="text-lg font-bold text-slate-800">{selectedFarm}</p><p className="text-sm font-medium text-slate-500">{userProfile?.role === 'cliente' ? userProfile.assignedClient : selectedClient} {selectedMetaqualix !== 'Todos' && ` • MQX: ${selectedMetaqualix}`}</p><div className="inline-block mt-3 px-3 py-1 bg-green-50 text-green-700 text-xs font-bold rounded-lg border border-green-100">{filteredData.length} Muestras Verificadas</div></div>
+                                </div>
+                                <div className="flex justify-center mb-10 border-b border-slate-50 pb-6"><h2 className="text-4xl font-extrabold tracking-tight select-none pointer-events-none"><span className="text-cyan-500">Egg</span><span className="text-yellow-400">Monitor</span></h2></div>
                             </div>
-                            <div className="flex justify-center mb-10 border-b border-slate-50 pb-6"><h2 className="text-4xl font-extrabold tracking-tight select-none pointer-events-none"><span className="text-cyan-500">Egg</span><span className="text-yellow-400">Monitor</span></h2></div>
-                            <div className="mb-16">
-                                <div className="flex items-center gap-3 mb-8 border-l-4 border-blue-600 pl-4"><LayoutDashboard className="text-blue-600" /><h2 className="text-2xl font-bold text-slate-800">Comparativa Global entre Casetas</h2></div>
-                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">{Object.keys(METRIC_CONFIG).map(key => (<div key={`comp-${key}`} className="bg-slate-50/50 p-6 rounded-2xl border border-slate-100"><h3 className="text-sm font-bold text-slate-600 mb-4 flex justify-between items-center">{METRIC_CONFIG[key].name} ({METRIC_CONFIG[key].unit})<span className="text-[10px] text-slate-400 font-normal">Comparativo Promedios</span></h3><div className="h-[200px]"><ResponsiveContainer width="100%" height="100%"><BarChart data={shedDataSummary.map(s => ({ name: s.shed, val: s[key].mean }))}><CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" /><XAxis dataKey="name" tick={{fontSize: 10}} stroke="#94a3b8" /><YAxis tick={{fontSize: 10}} stroke="#94a3b8" domain={['auto', 'auto']} /><Tooltip cursor={{fill: '#f1f5f9'}} contentStyle={{borderRadius: '12px', border: 'none'}} /><Bar dataKey="val" name="Promedio" radius={[6, 6, 0, 0]}>{shedDataSummary.map((entry, index) => (<Cell key={`cell-${index}`} fill={METRIC_CONFIG[key].color} />))}</Bar></BarChart></ResponsiveContainer></div></div>))}</div>
-                            </div>
-                            <div className="space-y-16">
+                            <div className="space-y-16 mb-16">
                                 {shedDataSummary.map((item, index) => (
-                                    <div key={`shed-report-${index}`} className="group">
+                                    <div key={`shed-report-${index}`} data-pdf-shed="true" className="group bg-white pb-2">
                                         <div className="flex items-center gap-4 mb-8"><div><h3 className="text-2xl font-bold text-slate-900">Análisis Caseta {item.shed}</h3><p className="text-sm text-slate-500 font-medium">Evaluación individual de parámetros de calidad</p></div><div className="ml-auto h-[1px] flex-grow bg-slate-100 max-w-[400px]"></div></div>
                                         <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-6 mb-8">{Object.keys(METRIC_CONFIG).map(key => (<GaugeChart key={`shed-${item.shed}-${key}`} metricKey={key} value={item[key].mean} standards={QUALITY_STANDARDS} metricConfig={METRIC_CONFIG} />))}</div>
                                         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
@@ -558,10 +644,39 @@ export default function App() {
                                                 <tbody className="divide-y divide-slate-100">{Object.keys(METRIC_CONFIG).map(key => (<tr key={`row-${item.shed}-${key}`} className="hover:bg-slate-50/50 transition-colors"><td className="px-6 py-4"><div className="flex items-center gap-3"><div className="w-2 h-2 rounded-full" style={{ backgroundColor: METRIC_CONFIG[key].color }}></div><span className="font-semibold text-slate-800">{METRIC_CONFIG[key].name}</span><span className="text-[10px] text-slate-400 font-normal uppercase">({METRIC_CONFIG[key].unit})</span></div></td><td className="px-6 py-4 text-center text-slate-600 font-medium">{item[key].min.toFixed(2)}</td><td className="px-6 py-4 text-center"><span className="px-3 py-1 rounded-full bg-blue-50 text-blue-700 font-bold">{item[key].mean.toFixed(2)}</span></td><td className="px-6 py-4 text-center text-slate-600 font-medium">{item[key].max.toFixed(2)}</td><td className="px-6 py-4 text-center text-slate-400 font-mono text-xs">{item[key].std.toFixed(2)}</td></tr>))}</tbody>
                                             </table>
                                         </div>
+                                        <ReportShedInterpretation
+                                            shedName={item.shed}
+                                            shedData={item.raw}
+                                            metricConfig={METRIC_CONFIG}
+                                            qualityStandards={QUALITY_STANDARDS}
+                                        />
                                     </div>
                                 ))}
                             </div>
-                            <div className="mt-20 pt-10 border-t border-slate-100 flex justify-between items-center text-slate-400 text-[10px] font-bold uppercase tracking-widest"><p>© {new Date().getFullYear()} EggMonitor AI System - Confidencial</p><p>Generado por: Laboratorio</p></div>
+                            <div id="report-comparative" className="mb-12 pt-8 border-t border-slate-200 bg-white">
+                                <div className="flex items-center gap-3 mb-8 border-l-4 border-blue-600 pl-4"><LayoutDashboard className="text-blue-600" /><h2 className="text-2xl font-bold text-slate-800">Comparativa Global entre Casetas</h2></div>
+                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">{Object.keys(METRIC_CONFIG).map(key => (<div key={`comp-${key}`} className="bg-slate-50/50 p-6 rounded-2xl border border-slate-100"><h3 className="text-sm font-bold text-slate-600 mb-4 flex justify-between items-center">{METRIC_CONFIG[key].name} ({METRIC_CONFIG[key].unit})<span className="text-[10px] text-slate-400 font-normal">Comparativo Promedios</span></h3><div className="h-[200px]"><ResponsiveContainer width="100%" height="100%"><BarChart data={shedDataSummary.map(s => ({ name: s.shed, val: s[key].mean }))}><CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" /><XAxis dataKey="name" tick={{fontSize: 10}} stroke="#94a3b8" /><YAxis tick={{fontSize: 10}} stroke="#94a3b8" domain={['auto', 'auto']} /><Tooltip cursor={{fill: '#f1f5f9'}} contentStyle={{borderRadius: '12px', border: 'none'}} /><Bar dataKey="val" name="Promedio" radius={[6, 6, 0, 0]}>{shedDataSummary.map((entry, index) => (<Cell key={`cell-${index}`} fill={METRIC_CONFIG[key].color} />))}</Bar></BarChart></ResponsiveContainer></div></div>))}</div>
+                            </div>
+                            <div id="report-footer" className="pt-8 border-t border-slate-200 space-y-5">
+                                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px] text-slate-600 leading-relaxed space-y-1.5">
+                                    <p className="font-bold text-slate-800">
+                                        Nota sobre valores de referencia generales
+                                    </p>
+                                    <p>
+                                        Este reporte emplea un rango general único para todas las casetas; sin embargo, los valores esperados pueden variar según la <strong className="text-slate-700">edad de la gallina, estirpe genética y estándar comercial</strong>:
+                                    </p>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1 pt-1">
+                                        <p><strong className="text-slate-700">Peso Huevo:</strong> Óptimo 65–80 g · Aceptable 52–65 g <span className="text-slate-500">(56–64 g esperado en aves jóvenes o inicio/pico de postura)</span>.</p>
+                                        <p><strong className="text-slate-700">Espesor:</strong> Óptimo 0.38–0.45 mm · Aceptable 0.30–0.38 mm.</p>
+                                        <p><strong className="text-slate-700">Color Yema:</strong> Óptimo 10.5–13 · Aceptable 7.5–10.5 <span className="text-slate-500">(según pigmentación requerida por el cliente)</span>.</p>
+                                        <p><strong className="text-slate-700">Unid. Haugh:</strong> Óptimo 90–110 HU · Aceptable 65–90 HU <span className="text-slate-500">(72–85 HU es excelente calidad comercial en aves de mediana/avanzada edad)</span>.</p>
+                                    </div>
+                                </div>
+                                <div className="flex justify-between items-center text-slate-400 text-[10px] font-bold uppercase tracking-widest">
+                                    <p>© {new Date().getFullYear()} EggMonitor AI System - Confidencial</p>
+                                    <p>Generado por: Laboratorio</p>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 )}

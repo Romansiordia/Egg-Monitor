@@ -115,9 +115,10 @@ export const DataSummaryView: React.FC<DataSummaryViewProps> = ({
           const uniformity = getUniformityLabel(summary.cv);
           const technicalNote = getTechnicalNote(key, summary);
 
-          const { hasComparison, firstMean, secondMean, delta, deltaPct } = summary.periodComparison;
+          const { hasComparison, comparisonMode, firstMean, secondMean, delta, deltaPct } = summary.periodComparison;
           const isStable = deltaPct !== null && Math.abs(deltaPct) < 1.5;
           const isUp = delta !== null && delta > 0;
+          const scopeLabel = comparisonMode === 'sample_group' ? 'del grupo de datos de la prueba' : 'del período';
 
           return (
             <section
@@ -246,8 +247,8 @@ export const DataSummaryView: React.FC<DataSummaryViewProps> = ({
                         {!hasComparison || delta === null || deltaPct === null || firstMean === null || secondMean === null
                           ? 'Se requieren al menos 4 muestras en el rango para comparar inicio vs. final del período.'
                           : isStable
-                          ? `Comportamiento estable (${delta >= 0 ? '+' : ''}${delta.toFixed(2)} ${config.unit}, ${deltaPct >= 0 ? '+' : ''}${deltaPct.toFixed(1)}%) entre la primera y segunda mitad del período.`
-                          : `${delta > 0 ? 'Subió' : 'Bajó'} ${delta >= 0 ? '+' : ''}${delta.toFixed(2)} ${config.unit} (${deltaPct >= 0 ? '+' : ''}${deltaPct.toFixed(1)}%) de ${firstMean.toFixed(2)} a ${secondMean.toFixed(2)} ${config.unit} en la segunda mitad del período.`}
+                          ? `Comportamiento estable (${delta >= 0 ? '+' : ''}${delta.toFixed(2)} ${config.unit}, ${deltaPct >= 0 ? '+' : ''}${deltaPct.toFixed(1)}%) entre la primera y segunda mitad ${scopeLabel}.`
+                          : `${delta > 0 ? 'Subió' : 'Bajó'} ${delta >= 0 ? '+' : ''}${delta.toFixed(2)} ${config.unit} (${deltaPct >= 0 ? '+' : ''}${deltaPct.toFixed(1)}%) de ${firstMean.toFixed(2)} a ${secondMean.toFixed(2)} ${config.unit} en la segunda mitad ${scopeLabel}.`}
                       </p>
                     </div>
 

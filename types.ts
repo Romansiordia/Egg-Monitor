@@ -111,6 +111,7 @@ export interface DetailedMetricSummary {
   };
   periodComparison: {
     hasComparison: boolean;
+    comparisonMode: 'date_range' | 'sample_group' | 'none';
     firstMean: number | null;
     secondMean: number | null;
     delta: number | null;
