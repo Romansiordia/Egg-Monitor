@@ -380,13 +380,18 @@ export default function App() {
             const comparativeEl = document.getElementById('report-comparative');
             const footerEl = document.getElementById('report-footer');
 
+            const headerShot = headerEl ? await captureElement(headerEl) : null;
+            const addPageHeader = () => {
+                if (!headerShot) return;
+                pdf.addImage(headerShot.imgData, 'JPEG', margin, currentY, headerShot.imgWidth, headerShot.imgHeight);
+                currentY += headerShot.imgHeight + 5;
+            };
+
             let currentY = margin;
             let hasUsedFirstPage = false;
 
-            if (headerEl) {
-                const headerShot = await captureElement(headerEl);
-                pdf.addImage(headerShot.imgData, 'JPEG', margin, currentY, headerShot.imgWidth, headerShot.imgHeight);
-                currentY += headerShot.imgHeight + 6;
+            if (shedEls.length === 0 && headerShot) {
+                addPageHeader();
                 hasUsedFirstPage = true;
             }
 
@@ -396,10 +401,9 @@ export default function App() {
                 if (i > 0) {
                     pdf.addPage();
                     currentY = margin;
-                } else if (hasUsedFirstPage && currentY + shedShot.imgHeight > margin + contentHeight) {
-                    pdf.addPage();
-                    currentY = margin;
                 }
+
+                addPageHeader();
 
                 // Ensure a single shed always fits cleanly on one page without clipping
                 let drawWidth = shedShot.imgWidth;
@@ -423,12 +427,14 @@ export default function App() {
                     pdf.addPage();
                     currentY = margin;
                 }
+                addPageHeader();
                 const compShot = await captureElement(comparativeEl);
                 let drawWidth = compShot.imgWidth;
                 let drawHeight = compShot.imgHeight;
-                if (drawHeight > contentHeight) {
-                    const scaleFactor = contentHeight / drawHeight;
-                    drawHeight = contentHeight;
+                const availableHeight = margin + contentHeight - currentY;
+                if (drawHeight > availableHeight) {
+                    const scaleFactor = availableHeight / drawHeight;
+                    drawHeight = availableHeight;
                     drawWidth = compShot.imgWidth * scaleFactor;
                 }
                 const drawX = margin + (contentWidth - drawWidth) / 2;
@@ -442,6 +448,9 @@ export default function App() {
                 if (hasUsedFirstPage && currentY + footerShot.imgHeight > margin + contentHeight) {
                     pdf.addPage();
                     currentY = margin;
+                    addPageHeader();
+                } else if (!hasUsedFirstPage) {
+                    addPageHeader();
                 }
                 pdf.addImage(footerShot.imgData, 'JPEG', margin, currentY, footerShot.imgWidth, footerShot.imgHeight);
             }
@@ -507,6 +516,26 @@ export default function App() {
             return stats;
         });
     }, [filteredData]);
+
+    const reportClientName = useMemo(() => {
+        if (userProfile?.role === 'cliente' && userProfile.assignedClient) {
+            return userProfile.assignedClient;
+        }
+        if (selectedClient !== 'Todos') {
+            return selectedClient;
+        }
+        const uniqueClients = Array.from(new Set(filteredData.map(d => d.client).filter(Boolean) as string[]));
+        if (uniqueClients.length === 0) return 'General';
+        if (uniqueClients.length <= 3) return uniqueClients.join(', ');
+        return `${uniqueClients.slice(0, 2).join(', ')} (+${uniqueClients.length - 2})`;
+    }, [userProfile, selectedClient, filteredData]);
+
+    const reportFarmName = useMemo(() => {
+        if (selectedFarm !== 'Todos') return selectedFarm;
+        const uniqueFarms = Array.from(new Set(filteredData.map(d => d.farm).filter(Boolean)));
+        if (uniqueFarms.length === 1) return uniqueFarms[0];
+        return 'Todas las granjas';
+    }, [selectedFarm, filteredData]);
 
     const dataDateBounds = useMemo(() => {
         if (activeData.length === 0) return { min: '2020-01-01', max: '2030-12-31' };
@@ -627,11 +656,11 @@ export default function App() {
                         </header>
                         <div className="bg-white p-10 rounded-3xl shadow-2xl border border-slate-100" id="report-container">
                             <div id="report-header">
-                                <div className="flex justify-between items-start border-b border-slate-200 pb-10 mb-8">
-                                    <div className="flex items-center gap-6"><div className="p-4 bg-slate-50 rounded-2xl shadow-inner"><EggMonitorLogo size={60} /></div><div><h1 className="text-4xl font-extrabold text-slate-900">Reporte de Calidad de Huevo</h1><div className="flex items-center gap-4 mt-2"><p className="text-slate-500 font-medium">Emisión: {new Date().toLocaleDateString()}</p><span className="w-1.5 h-1.5 rounded-full bg-slate-300"></span><p className="text-blue-600 font-bold uppercase tracking-wider text-xs">Análisis de Producción</p></div></div></div>
-                                    <div className="text-right space-y-1"><p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">Parámetros de Filtrado</p><p className="text-lg font-bold text-slate-800">{selectedFarm}</p><p className="text-sm font-medium text-slate-500">{userProfile?.role === 'cliente' ? userProfile.assignedClient : selectedClient} {selectedMetaqualix !== 'Todos' && ` • MQX: ${selectedMetaqualix}`}</p><div className="inline-block mt-3 px-3 py-1 bg-green-50 text-green-700 text-xs font-bold rounded-lg border border-green-100">{filteredData.length} Muestras Verificadas</div></div>
+                                <div className="flex justify-between items-start border-b border-slate-200 pb-6 mb-5">
+                                    <div className="flex items-center gap-5"><div className="p-3.5 bg-slate-50 rounded-2xl shadow-inner"><EggMonitorLogo size={54} /></div><div><h1 className="text-3xl font-extrabold text-slate-900">Reporte de Calidad de Huevo</h1><div className="flex items-center gap-3 mt-1.5"><p className="text-slate-500 font-medium text-sm">Emisión: {new Date().toLocaleDateString()}</p><span className="w-1.5 h-1.5 rounded-full bg-slate-300"></span><p className="text-blue-600 font-bold uppercase tracking-wider text-xs">Análisis de Producción</p></div></div></div>
+                                    <div className="text-right space-y-1"><p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">Datos del Reporte</p><p className="text-lg font-extrabold text-slate-900">Cliente: {reportClientName}</p><p className="text-sm font-semibold text-slate-600">{reportFarmName}{selectedMetaqualix !== 'Todos' && ` • MQX: ${selectedMetaqualix}`}</p><div className="inline-block mt-2 px-3 py-1 bg-green-50 text-green-700 text-xs font-bold rounded-lg border border-green-100">{filteredData.length} Muestras Verificadas</div></div>
                                 </div>
-                                <div className="flex justify-center mb-10 border-b border-slate-50 pb-6"><h2 className="text-4xl font-extrabold tracking-tight select-none pointer-events-none"><span className="text-cyan-500">Egg</span><span className="text-yellow-400">Monitor</span></h2></div>
+                                <div className="flex justify-center mb-6 border-b border-slate-50 pb-4"><h2 className="text-3xl font-extrabold tracking-tight select-none pointer-events-none"><span className="text-cyan-500">Egg</span><span className="text-yellow-400">Monitor</span></h2></div>
                             </div>
                             <div className="space-y-16 mb-16">
                                 {shedDataSummary.map((item, index) => (
