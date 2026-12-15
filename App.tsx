@@ -3,7 +3,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { 
   Activity, BarChart2, TrendingUp, Loader, Egg, PieChart, ClipboardList, LogOut, FileSpreadsheet, FileText, Download, LayoutDashboard, Link2, AlertTriangle, Database, UserCircle, Settings, UploadCloud, Monitor,
   // Added missing icons to resolve errors on lines 352, 362, and 377
-  CheckCircle, FileUp
+  CheckCircle, FileUp, ScatterChart as ScatterChartIcon
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { jsPDF } from 'jspdf';
@@ -14,6 +14,8 @@ import { calculateAllStats, calculateMonthlyAverages } from './utils/dataUtils';
 import { EggData, ChartConfig, TabType, QualityStandardsConfig, MetricConfig, UserProfile, DataSourceType } from './types';
 import { ChartModal, MetricCard, SidebarItem, EggMonitorLogo, SidebarLogout, FileUploader } from './components/UI';
 import { DashboardChart, GaugeChart } from './components/Charts';
+import { CorrelationAnalysis } from './components/CorrelationAnalysis';
+import { DataSummaryView } from './components/DataSummaryView';
 import { LoginScreen } from './components/LoginScreen';
 
 const METRIC_CONFIG: MetricConfig = {
@@ -417,11 +419,58 @@ export default function App() {
             return stats;
         });
     }, [filteredData]);
+
+    const dataDateBounds = useMemo(() => {
+        if (activeData.length === 0) return { min: '2020-01-01', max: '2030-12-31' };
+        const dates = activeData.map(d => d.date.split('T')[0]).filter(Boolean).sort();
+        return { min: dates[0] || '2020-01-01', max: dates[dates.length - 1] || '2030-12-31' };
+    }, [activeData]);
+
+    const hasActiveFilters =
+        selectedFarm !== 'Todos' ||
+        selectedShed !== 'Todos' ||
+        selectedAge !== 'Todos' ||
+        selectedBreed !== 'Todos' ||
+        selectedClient !== 'Todos' ||
+        selectedMetaqualix !== 'Todos' ||
+        startDate !== dataDateBounds.min ||
+        endDate !== dataDateBounds.max;
+
+    const resetFilters = () => {
+        setSelectedFarm('Todos');
+        setSelectedShed('Todos');
+        setSelectedAge('Todos');
+        setSelectedBreed('Todos');
+        setSelectedClient('Todos');
+        setSelectedMetaqualix('Todos');
+        setStartDate(dataDateBounds.min);
+        setEndDate(dataDateBounds.max);
+    };
     
     if (authChecking) return <div className="min-h-screen flex items-center justify-center bg-slate-50"><Loader className="animate-spin text-blue-600" /></div>;
     if (!isAuthenticated) return <LoginScreen onLogin={handleLoginSubmit} hasUrl={!!googleSheetUrl} onSetUrl={handleUrlSave} />;
 
     const renderContent = () => {
+        const smartFilterBar = (
+            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+                <div className="flex items-center gap-2 mb-4 text-slate-800 font-bold"><Activity size={18} className="text-blue-600"/><h3>Filtros Inteligentes (Cascada)</h3></div>
+                <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-4">
+                    <div><label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Granja</label><select value={selectedFarm} onChange={(e) => setSelectedFarm(e.target.value)} className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs">{FARMS.map(f => <option key={f} value={f}>{f}</option>)}</select></div>
+                    <div><label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Caseta</label><select value={selectedShed} onChange={(e) => setSelectedShed(e.target.value)} className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs">{SHEDS.map(s => <option key={s} value={s}>{s}</option>)}</select></div>
+                    <div><label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Edad</label><select value={selectedAge} onChange={(e) => setSelectedAge(e.target.value)} className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs">{AGES.map(a => <option key={a} value={a}>{a}</option>)}</select></div>
+                    <div><label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Estirpe</label><select value={selectedBreed} onChange={(e) => setSelectedBreed(e.target.value)} className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs">{BREEDS.map(b => <option key={b} value={b}>{b}</option>)}</select></div>
+                    {userProfile?.role === 'admin' ? (
+                        <div><label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Cliente</label><select value={selectedClient} onChange={(e) => setSelectedClient(e.target.value)} className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs">{CLIENTS.map(c => <option key={c} value={c}>{c}</option>)}</select></div>
+                    ) : (
+                        <div><label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Cliente</label><div className="w-full p-2 bg-slate-100 border border-slate-200 rounded-lg text-xs text-slate-500 font-medium truncate">{userProfile?.assignedClient}</div></div>
+                    )}
+                    <div><label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">No. Metaqualix</label><select value={selectedMetaqualix} onChange={(e) => setSelectedMetaqualix(e.target.value)} className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs">{METAQUALIX.map(m => <option key={String(m)} value={String(m)}>{String(m)}</option>)}</select></div>
+                    <div><label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Desde</label><input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs" /></div>
+                    <div><label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Hasta</label><input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs" /></div>
+                </div>
+            </div>
+        );
+
         if (activeTab === 'datasource' && userProfile?.role === 'admin') {
             return (
                 <div className="flex-1 p-6 md:p-10 overflow-auto">
@@ -525,23 +574,7 @@ export default function App() {
                                 <span className="text-xs font-bold text-slate-600 uppercase tracking-tighter">Fuente: {currentDataSource === 'live' ? 'Google Sheets' : 'Archivo CSV/Excel'}</span>
                             </div>
                         </header>
-                        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-                            <div className="flex items-center gap-2 mb-4 text-slate-800 font-bold"><Activity size={18} className="text-blue-600"/><h3>Filtros Inteligentes (Cascada)</h3></div>
-                            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-4">
-                                <div><label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Granja</label><select value={selectedFarm} onChange={(e) => setSelectedFarm(e.target.value)} className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs">{FARMS.map(f => <option key={f} value={f}>{f}</option>)}</select></div>
-                                <div><label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Caseta</label><select value={selectedShed} onChange={(e) => setSelectedShed(e.target.value)} className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs">{SHEDS.map(s => <option key={s} value={s}>{s}</option>)}</select></div>
-                                <div><label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Edad</label><select value={selectedAge} onChange={(e) => setSelectedAge(e.target.value)} className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs">{AGES.map(a => <option key={a} value={a}>{a}</option>)}</select></div>
-                                <div><label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Estirpe</label><select value={selectedBreed} onChange={(e) => setSelectedBreed(e.target.value)} className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs">{BREEDS.map(b => <option key={b} value={b}>{b}</option>)}</select></div>
-                                {userProfile?.role === 'admin' ? (
-                                    <div><label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Cliente</label><select value={selectedClient} onChange={(e) => setSelectedClient(e.target.value)} className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs">{CLIENTS.map(c => <option key={c} value={c}>{c}</option>)}</select></div>
-                                ) : (
-                                    <div><label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Cliente</label><div className="w-full p-2 bg-slate-100 border border-slate-200 rounded-lg text-xs text-slate-500 font-medium truncate">{userProfile?.assignedClient}</div></div>
-                                )}
-                                <div><label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">No. Metaqualix</label><select value={selectedMetaqualix} onChange={(e) => setSelectedMetaqualix(e.target.value)} className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs">{METAQUALIX.map(m => <option key={String(m)} value={String(m)}>{String(m)}</option>)}</select></div>
-                                <div><label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Desde</label><input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs" /></div>
-                                <div><label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Hasta</label><input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs" /></div>
-                            </div>
-                        </div>
+                        {smartFilterBar}
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">{Object.keys(METRIC_CONFIG).map(key => (<MetricCard key={key} title={METRIC_CONFIG[key].name} value={globalAverages[key]} unit={METRIC_CONFIG[key].unit} icon={METRIC_CONFIG[key].icon} color={METRIC_CONFIG[key].color} data={filteredData} dataKey={key} onZoom={() => setZoomedChart({ title: METRIC_CONFIG[key].name, data: filteredData, dataKey: key, color: METRIC_CONFIG[key].color, type: 'line' })} />))}</div>
                         
                         <div className="pt-10 border-t border-slate-200 mt-10">
@@ -556,7 +589,22 @@ export default function App() {
                     </div>
                 )}
                 {activeTab === 'monthly-averages' && ( <div className="space-y-8"><header><h2 className="text-3xl font-bold text-slate-800 tracking-tight">Promedios Mensuales</h2></header><div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">{Object.keys(METRIC_CONFIG).map(key => (<DashboardChart key={`monthly-${key}`} title={`Mensual: ${METRIC_CONFIG[key].name}`} data={monthlyData} dataKey={key} color={METRIC_CONFIG[key].color} chartId={`monthly-chart-${key}`} onDownload={() => {}} scriptsReady={true} onZoom={() => setZoomedChart({ title: `Promedio Mensual: ${METRIC_CONFIG[key].name}`, data: monthlyData, dataKey: key, color: METRIC_CONFIG[key].color, type: 'line' })} metricConfig={METRIC_CONFIG} />))}</div></div> )}
-                {activeTab === 'summary' && ( <div className="space-y-8"><header><h2 className="text-3xl font-bold text-slate-800 tracking-tight">Resumen Estadístico</h2></header><div className="grid grid-cols-1 lg:grid-cols-2 gap-8">{Object.keys(METRIC_CONFIG).map(key => { const stats = calculateAllStats(filteredData, key); return ( <div key={`summary-table-${key}`} className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200"><div className="flex items-center gap-3 mb-6"><div className="p-2 rounded-lg" style={{ backgroundColor: `${METRIC_CONFIG[key].color}20` }}>{React.createElement(METRIC_CONFIG[key].icon, { size: 24, style: { color: METRIC_CONFIG[key].color } })}</div><h3 className="text-xl font-bold text-slate-800">{METRIC_CONFIG[key].name}</h3></div><table className="w-full text-sm text-left border rounded-xl overflow-hidden"><thead><tr className="bg-slate-50 border-b"><th className="px-4 py-3 font-semibold text-slate-500">Estadístico</th><th className="px-4 py-3 font-semibold text-slate-500 text-right">Valor ({METRIC_CONFIG[key].unit})</th></tr></thead><tbody className="divide-y"><tr><td className="px-4 py-3 text-slate-700">Promedio (Media)</td><td className="px-4 py-3 font-bold text-blue-600 text-right">{stats.mean.toFixed(2)}</td></tr><tr><td className="px-4 py-3 text-slate-700">Máximo</td><td className="px-4 py-3 font-bold text-slate-800 text-right">{stats.max.toFixed(2)}</td></tr><tr><td className="px-4 py-3 text-slate-700">Mínimo</td><td className="px-4 py-3 font-bold text-slate-800 text-right">{stats.min.toFixed(2)}</td></tr><tr><td className="px-4 py-3 text-slate-700">Desv. Estándar</td><td className="px-4 py-3 font-bold text-slate-400 text-right">{stats.std.toFixed(2)}</td></tr></tbody></table></div> ); })}</div></div> )}
+                {activeTab === 'summary' && (
+                    <DataSummaryView
+                        data={filteredData}
+                        metricConfig={METRIC_CONFIG}
+                        qualityStandards={QUALITY_STANDARDS}
+                    />
+                )}
+                {activeTab === 'correlations' && (
+                    <CorrelationAnalysis
+                        data={filteredData}
+                        metricConfig={METRIC_CONFIG}
+                        filterBar={smartFilterBar}
+                        hasActiveFilters={hasActiveFilters}
+                        onResetFilters={resetFilters}
+                    />
+                )}
             </main>
         );
     };
@@ -570,6 +618,7 @@ export default function App() {
                     <SidebarItem icon={Activity} label="Dashboard" active={activeTab === 'dashboard'} onClick={() => setActiveTab('dashboard')} />
                     <SidebarItem icon={TrendingUp} label="Promedios Mensuales" active={activeTab === 'monthly-averages'} onClick={() => setActiveTab('monthly-averages')} />
                     <SidebarItem icon={FileText} label="Resumen de Datos" active={activeTab === 'summary'} onClick={() => setActiveTab('summary')} />
+                    <SidebarItem icon={ScatterChartIcon} label="Correlaciones" active={activeTab === 'correlations'} onClick={() => setActiveTab('correlations')} />
                     <SidebarItem icon={ClipboardList} label="Reporte de Calidad" active={activeTab === 'report'} onClick={() => setActiveTab('report')} />
                     {userProfile?.role === 'admin' && (<div className="pt-4 mt-4 border-t border-slate-100"><SidebarItem icon={Database} label="Fuente de Datos" active={activeTab === 'datasource'} onClick={() => setActiveTab('datasource')} /></div>)}
                 </nav>
